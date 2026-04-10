@@ -1,0 +1,451 @@
+<!-- templates/prediction.html -->
+{% extends "base.html" %}
+{% block title %}New Scan | CyberShield AI{% endblock %}
+
+{% block content %}
+
+<!-- PAGE HEADER -->
+<section class="mb-4">
+  <div class="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
+    <div>
+      <span class="badge badge-soft mb-2">
+        <i class="bi bi-shield-check me-1"></i> Malware Scan
+      </span>
+      <h2 class="fw-bold mb-1" style="letter-spacing:-.6px;">Run a Scan</h2>
+      <p class="text-muted-2 mb-0">
+        Choose manual entry for a single sample, or upload a CSV and select the row index to scan.
+      </p>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('index') }}" class="btn btn-outline-dark" style="border-radius: 14px;">
+        <i class="bi bi-arrow-left me-1"></i> Back
+      </a>
+      <a href="{{ url_for('health') }}" class="btn btn-outline-dark" style="border-radius: 14px;">
+        <i class="bi bi-heart-pulse me-1"></i> System Health
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- TABS -->
+<section class="mb-3">
+  <div class="card-glass p-2">
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-brand px-4" id="tabManual">
+        <i class="bi bi-keyboard me-1"></i> Manual Entry
+      </button>
+      <button type="button" class="btn btn-outline-dark px-4" id="tabUpload" style="border-radius: 14px;">
+        <i class="bi bi-upload me-1"></i> Upload CSV + Select Index
+      </button>
+    </div>
+  </div>
+</section>
+
+<div class="row g-3">
+  <!-- LEFT: MAIN PANEL -->
+  <div class="col-lg-7">
+
+    <!-- =========================
+         TAB 1: MANUAL ENTRY
+    ========================== -->
+    <section class="card-soft p-4 p-lg-5" id="panelManual">
+      <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+        <div>
+          <h5 class="fw-bold mb-1" style="letter-spacing:-.3px;">
+            <i class="bi bi-sliders me-2"></i> Manual Feature Entry
+          </h5>
+          <p class="text-muted-2 mb-0">
+            Enter values for the features used in training. Missing values will be treated as <strong>0</strong>.
+          </p>
+        </div>
+        <span class="badge badge-soft">
+          <i class="bi bi-cpu me-1"></i> Single sample
+        </span>
+      </div>
+
+      <form action="{{ url_for('predict_manual') }}" method="POST" id="manualForm">
+        <div class="border rounded-4 p-4" style="border-color: var(--border) !important; background: rgba(255,255,255,.55);">
+          <div class="row g-2">
+
+            <!-- 33 FEATURES (as provided) -->
+            {% set features = [
+              'millisecond','state','usage_counter','prio','static_prio','normal_prio','policy',
+              'vm_pgoff','vm_truncate_count','task_size','cached_hole_size','free_area_cache',
+              'mm_users','map_count','hiwater_rss','total_vm','shared_vm','exec_vm','reserved_vm',
+              'nr_ptes','end_data','last_interval','nvcsw','nivcsw','min_flt','maj_flt',
+              'fs_excl_counter','lock','utime','stime','gtime','cgtime','signal_nvcsw'
+            ] %}
+
+            {% for f in features %}
+              <div class="col-md-6">
+                <label class="form-label small text-muted-2 mb-1">{{ f }}</label>
+                <input
+                  type="number"
+                  step="any"
+                  class="form-control form-control-lg"
+                  name="{{ f }}"
+                  placeholder="0"
+                  style="border-radius: 14px;"
+                />
+              </div>
+            {% endfor %}
+
+          </div>
+
+          <div class="text-muted-2 small mt-3">
+            <i class="bi bi-info-circle me-1"></i>
+            Tip: you can fill only the most important fields; others can remain empty (treated as 0).
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mt-4">
+          <button type="submit" class="btn btn-brand btn-lg px-4" id="manualBtn">
+            <i class="bi bi-lightning-charge me-1"></i> Run Manual Scan
+          </button>
+          <button type="button" class="btn btn-outline-dark btn-lg px-4" style="border-radius: 14px;" id="manualReset">
+            <i class="bi bi-arrow-counterclockwise me-1"></i> Clear
+          </button>
+        </div>
+
+        <div class="mt-4 d-none" id="manualLoading">
+          <div class="border rounded-4 p-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.55);">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <div class="fw-semibold"><i class="bi bi-cpu me-2"></i> Scanning…</div>
+              <span class="badge badge-soft">AI Engine</span>
+            </div>
+            <div class="progress" style="height: 10px; border-radius: 999px;">
+              <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%"></div>
+            </div>
+            <div class="text-muted-2 small mt-2">
+              <i class="bi bi-clock me-1"></i> Running preprocessing + inference.
+            </div>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- =========================
+         TAB 2: UPLOAD CSV + INDEX
+    ========================== -->
+    <section class="card-soft p-4 p-lg-5 d-none" id="panelUpload">
+      <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+        <div>
+          <h5 class="fw-bold mb-1" style="letter-spacing:-.3px;">
+            <i class="bi bi-upload me-2"></i> Upload CSV + Select Index
+          </h5>
+          <p class="text-muted-2 mb-0">
+            Upload your dataset CSV, then select the <strong>row index</strong> to scan.
+          </p>
+        </div>
+        <span class="badge badge-soft">
+          <i class="bi bi-filetype-csv me-1"></i> .csv
+        </span>
+      </div>
+
+      <form action="{{ url_for('predict') }}" method="POST" enctype="multipart/form-data" id="uploadForm">
+        <div class="border rounded-4 p-4 mb-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.55);">
+          <label class="form-label fw-semibold mb-2">Select CSV file</label>
+          <input
+            class="form-control form-control-lg"
+            type="file"
+            name="file"
+            id="csvInput"
+            accept=".csv"
+            required
+            style="border-radius: 14px;"
+          />
+          <div class="text-muted-2 small mt-2" id="csvHint">
+            <i class="bi bi-info-circle me-1"></i> No file selected.
+          </div>
+        </div>
+
+        <div class="border rounded-4 p-4" style="border-color: var(--border) !important; background: rgba(255,255,255,.55);">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <label class="form-label fw-semibold mb-0">Row Index</label>
+            <span class="badge badge-soft">
+              <i class="bi bi-list-ol me-1"></i> 0-based
+            </span>
+          </div>
+
+          <p class="text-muted-2 small mb-3">
+            Enter the row number you want to scan. Example: <code>0</code>, <code>1</code>, <code>25</code>.
+          </p>
+
+          <div class="row g-2 align-items-end">
+            <div class="col-md-6">
+              <label class="form-label small text-muted-2 mb-1">Row index</label>
+              <input
+                type="number"
+                class="form-control form-control-lg"
+                name="row_index"
+                id="rowIndex"
+                value="0"
+                min="0"
+                style="border-radius: 14px;"
+                required
+              />
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label small text-muted-2 mb-1">Quick select</label>
+              <select class="form-select form-select-lg" id="quickRow" style="border-radius: 14px;">
+                <option value="">Choose…</option>
+                <option value="0">0 (first row)</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="5">5</option>
+                <option value="10">10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="text-muted-2 small mt-2">
+            <i class="bi bi-info-circle me-1"></i>
+            This scans the selected row only (not the full dataset). Batch scanning can be added later.
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mt-4">
+          <button type="submit" class="btn btn-brand btn-lg px-4" id="uploadBtn">
+            <i class="bi bi-lightning-charge me-1"></i> Run CSV Scan
+          </button>
+          <button type="button" class="btn btn-outline-dark btn-lg px-4" style="border-radius: 14px;" id="uploadReset">
+            <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
+          </button>
+        </div>
+
+        <div class="mt-4 d-none" id="uploadLoading">
+          <div class="border rounded-4 p-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.55);">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <div class="fw-semibold"><i class="bi bi-cpu me-2"></i> Scanning…</div>
+              <span class="badge badge-soft">AI Engine</span>
+            </div>
+            <div class="progress" style="height: 10px; border-radius: 999px;">
+              <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%"></div>
+            </div>
+            <div class="text-muted-2 small mt-2">
+              <i class="bi bi-clock me-1"></i> Running preprocessing + inference on selected row.
+            </div>
+          </div>
+        </div>
+
+      </form>
+    </section>
+    <!-- =========================
+     URL SCAN
+========================= -->
+<section class="card-soft p-4 p-lg-5 mt-3">
+
+  <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+    <div>
+      <h5 class="fw-bold mb-1">
+        <i class="bi bi-link-45deg me-2"></i> Scan URL
+      </h5>
+      <p class="text-muted-2 mb-0">
+        Enter a website link to check whether it is malicious.
+      </p>
+    </div>
+
+    <span class="badge badge-soft">
+      <i class="bi bi-globe me-1"></i> URL
+    </span>
+  </div>
+
+  <form action="/check_url" method="POST">
+
+    <input
+      type="text"
+      name="url"
+      class="form-control form-control-lg mb-3"
+      placeholder="Enter URL (example: http://example.com)"
+      required
+      style="border-radius:14px;"
+    />
+
+    <button type="submit" class="btn btn-brand">
+      <i class="bi bi-search me-1"></i> Check URL
+    </button>
+
+  </form>
+
+</section>
+<!-- =========================
+     PDF SCAN
+========================= -->
+<section class="card-soft p-4 p-lg-5 mt-3">
+
+  <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+    <div>
+      <h5 class="fw-bold mb-1">
+        <i class="bi bi-file-earmark-pdf me-2"></i> Scan PDF for Malware
+      </h5>
+      <p class="text-muted-2 mb-0">
+        Upload a PDF document to check for suspicious embedded actions.
+      </p>
+    </div>
+
+    <span class="badge badge-soft">
+      <i class="bi bi-filetype-pdf me-1"></i> PDF
+    </span>
+  </div>
+
+  <form action="/scan_pdf" method="POST" enctype="multipart/form-data">
+
+    <input
+      type="file"
+      name="pdf"
+      accept=".pdf"
+      class="form-control form-control-lg mb-3"
+      required
+      style="border-radius:14px;"
+    />
+
+    <button type="submit" class="btn btn-danger">
+      <i class="bi bi-shield-check me-1"></i> Scan PDF
+    </button>
+
+  </form>
+
+</section>
+
+  </div>
+
+  <!-- RIGHT: GUIDANCE -->
+  <div class="col-lg-5">
+    <section class="card-glass p-4 p-lg-5 h-100">
+      <h5 class="fw-bold mb-2" style="letter-spacing:-.3px;">
+        <i class="bi bi-journal-text me-2"></i> Input Notes
+      </h5>
+      <p class="text-muted-2 mb-3">
+        This classifier expects the same feature set used during training. Inputs are aligned using
+        <code>feature_cols.pkl</code> and scaled using <code>scaler.pkl</code>.
+      </p>
+
+      <div class="d-flex flex-column gap-3">
+        <div class="border rounded-4 p-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.55);">
+          <div class="fw-semibold"><i class="bi bi-check2-circle me-2"></i> Verdict + Confidence</div>
+          <div class="text-muted-2 small">You’ll get a label and a probability-based confidence score.</div>
+        </div>
+
+        <div class="border rounded-4 p-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.55);">
+          <div class="fw-semibold"><i class="bi bi-list-ol me-2"></i> Index selection</div>
+          <div class="text-muted-2 small">Upload CSV and scan a specific row by its 0-based index.</div>
+        </div>
+
+        <div class="border rounded-4 p-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.55);">
+          <div class="fw-semibold"><i class="bi bi-shield-lock me-2"></i> Safe defaults</div>
+          <div class="text-muted-2 small">Missing manual fields are treated as 0 during inference.</div>
+        </div>
+      </div>
+
+      <hr class="my-4" style="opacity:.12;" />
+
+      <div class="text-muted-2 small">
+        <div class="fw-semibold mb-1">Next upgrade</div>
+        Batch scan all rows and show results in a sortable risk table with export.
+      </div>
+    </section>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Tabs
+  const tabManual = document.getElementById("tabManual");
+  const tabUpload = document.getElementById("tabUpload");
+  const panelManual = document.getElementById("panelManual");
+  const panelUpload = document.getElementById("panelUpload");
+
+  // Manual form
+  const manualForm = document.getElementById("manualForm");
+  const manualBtn = document.getElementById("manualBtn");
+  const manualLoading = document.getElementById("manualLoading");
+  const manualReset = document.getElementById("manualReset");
+
+  // Upload form
+  const uploadForm = document.getElementById("uploadForm");
+  const uploadBtn = document.getElementById("uploadBtn");
+  const uploadLoading = document.getElementById("uploadLoading");
+  const uploadReset = document.getElementById("uploadReset");
+  const csvInput = document.getElementById("csvInput");
+  const csvHint = document.getElementById("csvHint");
+
+  // Index quick select
+  const rowIndex = document.getElementById("rowIndex");
+  const quickRow = document.getElementById("quickRow");
+
+  function showManual(){
+    panelManual.classList.remove("d-none");
+    panelUpload.classList.add("d-none");
+    tabManual.classList.add("btn-brand");
+    tabManual.classList.remove("btn-outline-dark");
+    tabUpload.classList.remove("btn-brand");
+    tabUpload.classList.add("btn-outline-dark");
+  }
+
+  function showUpload(){
+    panelUpload.classList.remove("d-none");
+    panelManual.classList.add("d-none");
+    tabUpload.classList.add("btn-brand");
+    tabUpload.classList.remove("btn-outline-dark");
+    tabManual.classList.remove("btn-brand");
+    tabManual.classList.add("btn-outline-dark");
+  }
+
+  tabManual.addEventListener("click", showManual);
+  tabUpload.addEventListener("click", showUpload);
+
+  // Manual loading state
+  manualForm.addEventListener("submit", () => {
+    manualLoading.classList.remove("d-none");
+    manualBtn.disabled = true;
+  });
+
+  // Manual reset
+  manualReset.addEventListener("click", () => {
+    manualForm.querySelectorAll("input[type='number']").forEach(i => i.value = "");
+    manualLoading.classList.add("d-none");
+    manualBtn.disabled = false;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  // Upload file hint
+  csvInput.addEventListener("change", () => {
+    if (csvInput.files && csvInput.files.length > 0) {
+      const f = csvInput.files[0];
+      const sizeKB = Math.round(f.size / 1024);
+      csvHint.innerHTML = `<i class="bi bi-check-circle me-1"></i> Selected: <strong>${f.name}</strong> · ${sizeKB} KB`;
+    } else {
+      csvHint.innerHTML = `<i class="bi bi-info-circle me-1"></i> No file selected.`;
+    }
+  });
+
+  // Quick row select
+  quickRow.addEventListener("change", () => {
+    if (quickRow.value !== "") rowIndex.value = quickRow.value;
+  });
+
+  // Upload loading state
+  uploadForm.addEventListener("submit", () => {
+    uploadLoading.classList.remove("d-none");
+    uploadBtn.disabled = true;
+  });
+
+  // Upload reset
+  uploadReset.addEventListener("click", () => {
+    csvInput.value = "";
+    csvHint.innerHTML = `<i class="bi bi-info-circle me-1"></i> No file selected.`;
+    rowIndex.value = "0";
+    quickRow.value = "";
+    uploadLoading.classList.add("d-none");
+    uploadBtn.disabled = false;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+ 
+
+</script>
+{% endblock %}

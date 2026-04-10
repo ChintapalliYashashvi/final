@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+{% block title %}Scan Result | CyberShield AI{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<style>
+.result-hero{
+  background:linear-gradient(135deg,rgba(79,70,229,.10),rgba(6,182,212,.08));
+  border:1px solid rgba(15,23,42,.10);
+  border-radius:18px;
+  box-shadow:0 18px 50px rgba(2,6,23,.10);
+}
+.metric{
+  border:1px solid rgba(15,23,42,.10);
+  background:rgba(255,255,255,.60);
+  border-radius:16px;
+  padding:12px 14px;
+}
+.chip{
+  border:1px solid rgba(15,23,42,.12);
+  background:rgba(255,255,255,.65);
+  border-radius:999px;
+  padding:6px 10px;
+  font-size:.85rem;
+  font-weight:600;
+}
+.rec-card{
+  border:1px solid rgba(15,23,42,.10);
+  background:rgba(255,255,255,.70);
+  border-radius:16px;
+  padding:14px;
+}
+.chart-card{
+  background:rgba(255,255,255,.75);
+  border:1px solid rgba(15,23,42,.10);
+  border-radius:18px;
+  padding:24px;
+  box-shadow:0 8px 28px rgba(2,6,23,.07);
+}
+</style>
+{% endblock %}
+
+{% block content %}
+
+{% set verdict = (predicted_label or '')|lower %}
+{% set conf_pct = confidence_pct if confidence_pct is not none else ((confidence or 0) * 100) %}
+{% set conf = confidence if confidence is not none else 0 %}
+
+{% set suspicious_keywords = ["malware","trojan","worm","ransom","spyware","adware","botnet","backdoor"] %}
+{% set is_suspicious = false %}
+{% for k in suspicious_keywords %}
+  {% if k in verdict %}{% set is_suspicious = true %}{% endif %}
+{% endfor %}
+
+{% if conf_pct >= 85 %}{% set conf_tier = "High confidence" %}
+{% elif conf_pct >= 65 %}{% set conf_tier = "Moderate confidence" %}
+{% else %}{% set conf_tier = "Low confidence" %}{% endif %}
+
+{% if is_suspicious and conf_pct >= 80 %}{% set risk = "High" %}
+{% elif is_suspicious and conf_pct >= 55 %}{% set risk = "Medium" %}
+{% elif is_suspicious %}{% set risk = "Low" %}
+{% else %}{% set risk = "Minimal" %}{% endif %}
+
+<!-- HEADER -->
+<section class="mb-4">
+  <div class="d-flex justify-content-between align-items-start">
+    <div>
+      <h2 class="fw-bold">Detection Report</h2>
+      <p class="text-muted">AI based malware detection result</p>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('prediction') }}" class="btn btn-primary">New Scan</a>
+      <a href="{{ url_for('index') }}" class="btn btn-outline-dark">Dashboard</a>
+    </div>
+  </div>
+</section>
+
+<!-- HERO -->
+<section class="result-hero p-4 mb-4">
+  <div class="d-flex justify-content-between flex-wrap gap-3">
+    <div>
+      <div class="mb-3 d-flex flex-wrap gap-2">
+        <span class="chip">File: {{ filename }}</span>
+        <span class="chip">Confidence: {{ conf_tier }}</span>
+        <span class="chip">Risk: {{ risk }}</span>
+      </div>
+      <h3>
+        Verdict:
+        {% if is_suspicious %}
+          <span style="color:red">{{ predicted_label }}</span>
+        {% else %}
+          <span style="color:green">{{ predicted_label }}</span>
+        {% endif %}
+      </h3>
+    </div>
+    <div style="min-width:250px">
+      <div class="metric">
+        <div>Confidence</div>
+        <div style="font-size:1.6rem">{{ "%.2f"|format(conf_pct) }}%</div>
+        <div class="progress mt-2">
+          <div class="progress-bar" style="width:{{ conf_pct }}%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CONFIDENCE TREND CHART -->
+<section class="chart-card mb-4">
+  <h5 class="fw-bold mb-1" style="letter-spacing:-.3px;">Confidence Score Trend</h5>
+  <p class="text-muted mb-3" style="font-size:.85rem;">
+    How the model's confidence breaks down — current scan highlighted.
+  </p>
+  <canvas id="confidenceChart" height="110"></canvas>
+</section>
+
+<!-- RECOMMENDATIONS + MODEL DETAILS -->
+<div class="row g-4">
+  <div class="col-lg-7">
+    <section class="card-soft p-4">
+      <h4>Recommendations</h4>
+      {% if risk == "High" %}
+        <div class="rec-card mb-3">
+          <b>Immediate containment</b>
+          <ul>
+            <li>Isolate the host</li>
+            <li>Block file hashes</li>
+            <li>Run sandbox analysis</li>
+            <li>Collect system logs</li>
+          </ul>
+        </div>
+      {% elif risk == "Medium" %}
+        <div class="rec-card mb-3">
+          <b>Validate threat</b>
+          <ul>
+            <li>Run sandbox analysis</li>
+            <li>Check threat intelligence</li>
+            <li>Monitor system behavior</li>
+          </ul>
+        </div>
+      {% elif risk == "Low" %}
+        <div class="rec-card mb-3">
+          <b>Low risk monitoring</b>
+          <ul>
+            <li>Check source of file</li>
+            <li>Rescan with antivirus</li>
+            <li>Monitor suspicious activity</li>
+          </ul>
+        </div>
+      {% else %}
+        <div class="rec-card mb-3">
+          <b>Safe File</b>
+          <ul>
+            <li>No malicious indicators</li>
+            <li>Continue normal monitoring</li>
+          </ul>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="col-lg-5">
+    <section class="card-soft p-4">
+      <h4>Model Details</h4>
+      <div class="rec-card">
+        <div>Mode: {{ details.mode }}</div>
+        {% if details.mode == "binary" %}
+          <div>P(malware): {{ "%.4f"|format(details.p_malware) }}</div>
+          <div>Threshold: {{ details.threshold }}</div>
+        {% else %}
+          <div>Class Index: {{ details.pred_index }}</div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="mt-4">
+  <a href="{{ url_for('prediction') }}" class="btn btn-primary">Run Another Scan</a>
+  <a href="{{ url_for('index') }}" class="btn btn-outline-dark">Dashboard</a>
+</div>
+
+<!-- POPUP ALERT -->
+<script>
+window.onload = function() {
+  let label = "{{ predicted_label }}".toLowerCase();
+  if (label.includes("malware") || label.includes("malicious")) {
+    Swal.fire({ icon:"error", title:"Malware Detected!", text:"This file contains malicious content." });
+  } else {
+    Swal.fire({ icon:"success", title:"Safe File", text:"This file appears safe." });
+  }
+};
+</script>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const confPct   = {{ conf_pct }};
+const isMal     = {{ 'true' if is_suspicious else 'false' }};
+const barColor  = isMal ? "rgba(220,38,38,.85)" : "rgba(22,163,74,.85)";
+const lineColor = isMal ? "#dc2626" : "#16a34a";
+
+// Build a small trend: thresholds leading up to the actual score
+const steps  = [20, 40, 60, 80, confPct];
+const labels = ["20%", "40%", "60%", "80%", "Result"];
+
+new Chart(document.getElementById("confidenceChart"), {
+  type: "line",
+  data: {
+    labels: labels,
+    datasets: [
+      // Shaded area under the line
+      {
+        label: "Confidence",
+        data: steps,
+        borderColor: lineColor,
+        backgroundColor: isMal
+          ? "rgba(220,38,38,.10)"
+          : "rgba(22,163,74,.10)",
+        borderWidth: 2.5,
+        tension: 0.4,
+        fill: true,
+        pointRadius: [3, 3, 3, 3, 7],
+        pointBackgroundColor: steps.map((_, i) =>
+          i === steps.length - 1 ? lineColor : "rgba(255,255,255,.8)"
+        ),
+        pointBorderColor: lineColor,
+        pointBorderWidth: 2
+      },
+      // Dashed threshold line at 50%
+      {
+        label: "Decision threshold (50%)",
+        data: [50, 50, 50, 50, 50],
+        borderColor: "rgba(100,116,139,.45)",
+        borderDash: [6, 4],
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: false,
+        tension: 0
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    scales: {
+      y: {
+        min: 0,
+        max: 100,
+        ticks: {
+          callback: v => v + "%",
+          stepSize: 20
+        },
+        grid: { color: "rgba(0,0,0,.05)" }
+      },
+      x: { grid: { display: false } }
+    },
+    plugins: {
+      legend: {
+        labels: { boxWidth: 12, font: { size: 12 } }
+      },
+      tooltip: {
+        callbacks: {
+          label: ctx => ` ${ctx.parsed.y.toFixed(1)}%`
+        }
+      }
+    }
+  }
+});
+</script>
+{% endblock %}
